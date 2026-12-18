@@ -1,0 +1,3 @@
+requests>=2.31
+faster-whisper>=1.1.0   # local speech-to-text (QA_BACKEND=local); large-v3-turbo needs 1.1+
+pytest>=8               # only for running the tests
