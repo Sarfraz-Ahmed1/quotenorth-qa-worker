@@ -7,16 +7,19 @@ from pathlib import Path
 
 
 def _load_dotenv(path: Path) -> None:
-    """Minimal .env loader: KEY=value lines; real environment variables win."""
+    """Minimal .env loader: KEY=value lines. If a key appears twice, the last line wins;
+    real environment variables (e.g. set by the service) win over the file."""
     if not path.is_file():
         return
-    for line in path.read_text(encoding="utf-8").splitlines():
+    values = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        value = value.strip().strip('"').strip("'")
-        os.environ.setdefault(key.strip(), value)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    for key, value in values.items():
+        os.environ.setdefault(key, value)
 
 
 def _parse_hours(spec: str):
