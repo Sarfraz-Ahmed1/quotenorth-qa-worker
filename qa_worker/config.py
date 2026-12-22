@@ -40,6 +40,7 @@ class Settings:
     device: str               # cpu | cuda
     cpu_threads: int
     whisper_model: str
+    whisper_beam_size: int
     llm_model: str
     ollama_host: str
     num_ctx: int
@@ -65,6 +66,7 @@ class Settings:
             device=e("QA_DEVICE", "cpu").lower(),
             cpu_threads=int(e("QA_CPU_THREADS", "4")),
             whisper_model=e("QA_WHISPER_MODEL", "large-v3-turbo"),
+            whisper_beam_size=int(e("QA_WHISPER_BEAM_SIZE", "5")),
             llm_model=e("QA_LLM_MODEL", "qwen2.5:7b-instruct"),
             ollama_host=e("OLLAMA_HOST", "http://127.0.0.1:11434"),
             num_ctx=int(e("QA_NUM_CTX", "16384")),

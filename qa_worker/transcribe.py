@@ -36,15 +36,16 @@ def merge(agent: list[Segment], client: list[Segment], client_offset: float = 0.
 class WhisperTranscriber:
     """Local faster-whisper. Model loads once, on first use."""
 
-    def __init__(self, model: str, device: str, cpu_threads: int):
+    def __init__(self, model: str, device: str, cpu_threads: int, beam_size: int = 5):
         self.model_name = model
         self.device = device
         self.cpu_threads = cpu_threads
+        self.beam_size = beam_size
         self._model = None
 
     @property
     def version(self) -> str:
-        return f"faster-whisper:{self.model_name}:{self.device}"
+        return f"faster-whisper:{self.model_name}:{self.device}:beam{self.beam_size}"
 
     def _load(self):
         if self._model is None:
@@ -63,6 +64,7 @@ class WhisperTranscriber:
         segments, _info = self._load().transcribe(
             str(path),
             language="en",
+            beam_size=self.beam_size,           # 1 = greedy: about 2x faster on CPU, slightly less accurate
             vad_filter=True,                    # skip silence / hold music
             condition_on_previous_text=False,   # fewer repeated / hallucinated lines
         )

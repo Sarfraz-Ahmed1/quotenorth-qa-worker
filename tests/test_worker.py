@@ -17,7 +17,7 @@ from qa_worker.transcribe import Segment, merge
 
 def settings(tmp_path, **kw):
     base = dict(api_url="http://x/api/qa", api_token="t" * 40, backend="fake", device="cpu", cpu_threads=4,
-                whisper_model="m", llm_model="m", ollama_host="http://127.0.0.1:11434", num_ctx=16384,
+                whisper_model="m", whisper_beam_size=5, llm_model="m", ollama_host="http://127.0.0.1:11434", num_ctx=16384,
                 active_hours=None, timezone="America/New_York", poll_seconds=1, client_offset_seconds=0.0,
                 work_dir=tmp_path / "work", request_timeout=5, deepgram_api_key="", llm_api_url="", llm_api_key="")
     base.update(kw)

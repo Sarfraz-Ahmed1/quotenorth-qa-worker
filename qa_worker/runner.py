@@ -27,7 +27,7 @@ def build_backends(s: Settings):
     if s.backend == "cloud":
         return (DeepgramTranscriber(s.deepgram_api_key),
                 OpenAiCompatibleLlm(s.llm_api_url, s.llm_api_key, s.llm_model))
-    return (WhisperTranscriber(s.whisper_model, s.device, s.cpu_threads),
+    return (WhisperTranscriber(s.whisper_model, s.device, s.cpu_threads, s.whisper_beam_size),
             OllamaLlm(s.ollama_host, s.llm_model, s.num_ctx, s.cpu_threads if s.device == "cpu" else None))
 
 
@@ -72,20 +72,32 @@ class Worker:
         """Transcribe + both LLM steps. Returns the payload for POST /result."""
         timings = {}
         t = time.monotonic()
+        log.info("Step 1/4: transcribing agent audio ...")
         agent = self.transcriber.transcribe(agent_path)
-        client = self.transcriber.transcribe(client_path)
-        transcript = merge(agent, client, self.s.client_offset_seconds)
-        timings["transcribe_s"] = round(time.monotonic() - t, 1)
-        if not transcript.strip():
-            transcript = "[no speech detected in either recording]"
+        timings["transcribe_agent_s"] = round(time.monotonic() - t, 1)
 
         t = time.monotonic()
+        log.info("Step 2/4: transcribing client audio ... (agent took %.0fs)", timings["transcribe_agent_s"])
+        client = self.transcriber.transcribe(client_path)
+        timings["transcribe_client_s"] = round(time.monotonic() - t, 1)
+
+        transcript = merge(agent, client, self.s.client_offset_seconds)
+        if not transcript.strip():
+            transcript = "[no speech detected in either recording]"
+        audio_s = max([s.start for s in agent + client] or [0])
+        timings["audio_length_s"] = round(audio_s, 1)
+
+        t = time.monotonic()
+        log.info("Step 3/4: AI extracting field values ... (client took %.0fs, transcript %d chars)",
+                 timings["transcribe_client_s"], len(transcript))
         extraction = self.ask(config["extract_prompt"], transcript, config["extraction_schema"])
         timings["extract_s"] = round(time.monotonic() - t, 1)
 
         t = time.monotonic()
+        log.info("Step 4/4: AI judging the call ... (extraction took %.0fs)", timings["extract_s"])
         judgment = self.ask(config["judge_prompt"], transcript, config["judgment_schema"])
         timings["judge_s"] = round(time.monotonic() - t, 1)
+        log.info("Timings: %s", ", ".join(f"{k}={v}" for k, v in timings.items()))
 
         return {
             "transcript": transcript,

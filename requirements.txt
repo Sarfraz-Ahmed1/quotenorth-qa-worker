@@ -1,3 +1,4 @@
 requests>=2.31
 faster-whisper>=1.1.0   # local speech-to-text (QA_BACKEND=local); large-v3-turbo needs 1.1+
+av==14.2.0              # audio decoding for faster-whisper: newer av breaks it ("metadata_errors"), 14.4 has no Windows wheel
 pytest>=8               # only for running the tests
