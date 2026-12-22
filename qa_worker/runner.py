@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from .api import ApiError, LaravelApi, ResultRejected
 from .config import Settings
-from .llm import LlmError, OllamaLlm, OpenAiCompatibleLlm
+from .llm import LlmBadOutput, OllamaLlm, OpenAiCompatibleLlm
 from .transcribe import DeepgramTranscriber, WhisperTranscriber, merge
 
 log = logging.getLogger("qa.worker")
@@ -28,7 +28,8 @@ def build_backends(s: Settings):
         return (DeepgramTranscriber(s.deepgram_api_key),
                 OpenAiCompatibleLlm(s.llm_api_url, s.llm_api_key, s.llm_model))
     return (WhisperTranscriber(s.whisper_model, s.device, s.cpu_threads, s.whisper_beam_size),
-            OllamaLlm(s.ollama_host, s.llm_model, s.num_ctx, s.cpu_threads if s.device == "cpu" else None))
+            OllamaLlm(s.ollama_host, s.llm_model, s.num_ctx, s.cpu_threads if s.device == "cpu" else None,
+                      s.max_output_tokens, s.llm_timeout))
 
 
 class Worker:
@@ -64,8 +65,8 @@ class Worker:
     def ask(self, prompt: str, transcript: str, schema: dict) -> dict:
         try:
             return self.llm.ask(prompt, transcript, schema)
-        except LlmError as exc:
-            log.warning("LLM step failed (%s) - retrying once", exc)
+        except LlmBadOutput as exc:  # only retry unusable JSON; a timeout would just repeat
+            log.warning("LLM returned unusable output (%s) - retrying once", exc)
             return self.llm.ask(prompt, transcript, schema)
 
     def analyze(self, agent_path: Path, client_path: Path, config: dict) -> dict:

@@ -17,7 +17,7 @@ from qa_worker.transcribe import Segment, merge
 
 def settings(tmp_path, **kw):
     base = dict(api_url="http://x/api/qa", api_token="t" * 40, backend="fake", device="cpu", cpu_threads=4,
-                whisper_model="m", whisper_beam_size=5, llm_model="m", ollama_host="http://127.0.0.1:11434", num_ctx=16384,
+                whisper_model="m", whisper_beam_size=5, llm_model="m", ollama_host="http://127.0.0.1:11434", num_ctx=16384, max_output_tokens=2048, llm_timeout=60,
                 active_hours=None, timezone="America/New_York", poll_seconds=1, client_offset_seconds=0.0,
                 work_dir=tmp_path / "work", request_timeout=5, deepgram_api_key="", llm_api_url="", llm_api_key="")
     base.update(kw)
@@ -125,3 +125,12 @@ def test_rejected_result_is_not_reported_twice(tmp_path):
     api = FakeApi(reject=True)
     Worker(settings(tmp_path), api=api, transcriber=FakeTranscriber(), llm=FakeLlm()).process(JOB)
     assert api.fails == []
+
+
+def test_both_ai_steps_share_the_transcript_prefix():
+    from qa_worker.llm import build_messages
+    a = build_messages("extract fields", "[AGENT 00001.0s] hi")
+    b = build_messages("judge the call", "[AGENT 00001.0s] hi")
+    assert a[0] == b[0]
+    common = a[1]["content"].split("=== TASK ===")[0]
+    assert b[1]["content"].startswith(common) and "[AGENT 00001.0s] hi" in common

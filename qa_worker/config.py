@@ -44,6 +44,8 @@ class Settings:
     llm_model: str
     ollama_host: str
     num_ctx: int
+    max_output_tokens: int
+    llm_timeout: int
     active_hours: object      # (start, end) or None
     timezone: str
     poll_seconds: int
@@ -70,6 +72,8 @@ class Settings:
             llm_model=e("QA_LLM_MODEL", "qwen2.5:7b-instruct"),
             ollama_host=e("OLLAMA_HOST", "http://127.0.0.1:11434"),
             num_ctx=int(e("QA_NUM_CTX", "16384")),
+            max_output_tokens=int(e("QA_MAX_OUTPUT_TOKENS", "2048")),
+            llm_timeout=int(e("QA_LLM_TIMEOUT", "1800")),
             active_hours=_parse_hours(e("QA_ACTIVE_HOURS", "")),
             timezone=e("QA_TIMEZONE", "America/New_York"),
             poll_seconds=int(e("QA_POLL_SECONDS", "60")),
