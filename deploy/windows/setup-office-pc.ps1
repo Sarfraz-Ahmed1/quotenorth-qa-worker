@@ -94,30 +94,58 @@ Ok 'Stopped running Ollama (the task below starts it again)'
 
 # ---------------------------------------------------------------- 6
 Step '6/8  Background tasks (start with Windows, no login needed)'
-$user = "$env:USERDOMAIN\$env:USERNAME"
-$cred = Get-Credential -UserName $user -Message "Windows password for $user - the tasks run as this user even when nobody is logged in"
-$password = $cred.GetNetworkCredential().Password
-
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 `
     -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -MultipleInstances IgnoreNew
 
-try {
+# Ollama gets its settings passed directly (instead of relying on system variables, which a task may
+# only see after a restart). OLLAMA_MODELS points at this user's downloaded models, so the system
+# account (option S below) uses the same models instead of downloading them again.
+$ModelsDir = Join-Path $env:USERPROFILE '.ollama\models'
+New-Item -ItemType Directory -Force -Path $ModelsDir | Out-Null
+$ollamaArgs = "/c set `"OLLAMA_MODELS=$ModelsDir`" && set `"OLLAMA_FLASH_ATTENTION=1`" && set `"OLLAMA_KV_CACHE_TYPE=q8_0`" && `"$Ollama`" serve"
+$ollamaAction = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $ollamaArgs
 $ollamaTrigger = New-ScheduledTaskTrigger -AtStartup
-$ollamaAction = New-ScheduledTaskAction -Execute $Ollama -Argument 'serve'
-Register-ScheduledTask -TaskName 'QA Ollama' -Action $ollamaAction -Trigger $ollamaTrigger -Settings $settings `
-    -User $user -Password $password -RunLevel Highest -Force -ErrorAction Stop | Out-Null
-Ok 'Task "QA Ollama"'
-
+$workerAction = New-ScheduledTaskAction -Execute $Py -Argument 'worker.py' -WorkingDirectory $Root
 $workerTrigger = New-ScheduledTaskTrigger -AtStartup
 $workerTrigger.Delay = 'PT1M'   # give Ollama a minute to start first
-$workerAction = New-ScheduledTaskAction -Execute $Py -Argument 'worker.py' -WorkingDirectory $Root
-Register-ScheduledTask -TaskName 'QA Worker' -Action $workerAction -Trigger $workerTrigger -Settings $settings `
-    -User $user -Password $password -RunLevel Highest -Force -ErrorAction Stop | Out-Null
-Ok 'Task "QA Worker" (log: logs\worker.log)'
-} catch {
-    Fail "Could not create the tasks: $($_.Exception.Message)  (wrong Windows password?)"
+
+function Register-QaTasks([hashtable]$who) {
+    Register-ScheduledTask -TaskName 'QA Ollama' -Action $ollamaAction -Trigger $ollamaTrigger -Settings $settings @who -Force -ErrorAction Stop | Out-Null
+    Register-ScheduledTask -TaskName 'QA Worker' -Action $workerAction -Trigger $workerTrigger -Settings $settings @who -Force -ErrorAction Stop | Out-Null
 }
+
+$user = "$env:USERDOMAIN\$env:USERNAME"
+Write-Host "   The tasks can run as $user (needs this user's real Windows PASSWORD - not the PIN;"
+Write-Host "   for a Microsoft account it is the Microsoft account password), or as the built-in"
+Write-Host "   SYSTEM account (no password needed)."
+$done = $false
+foreach ($attempt in 1..3) {
+    $choice = Read-Host "   [P] enter the password for $user   [S] use the SYSTEM account   (P/S)"
+    if ($choice -match '^[sS]') {
+        $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+        try { Register-QaTasks @{ Principal = $principal }; $done = $true } catch { Fail "Could not create the tasks: $($_.Exception.Message)" }
+        # The worker as SYSTEM keeps its Whisper model cache in this folder instead of a user profile.
+        $envText = Get-Content $EnvFile -Raw
+        if ($envText -notmatch '(?m)^HF_HOME=') {
+            Add-Content -Path $EnvFile -Value "`r`n# Whisper model cache (the worker runs as SYSTEM)`r`nHF_HOME=$Root\.hf-cache" -Encoding ASCII
+        }
+        Ok 'Tasks "QA Ollama" and "QA Worker" run as SYSTEM'
+        break
+    }
+    $cred = Get-Credential -UserName $user -Message "Windows password for $user (not the PIN)"
+    if (-not $cred) { continue }
+    try {
+        Register-QaTasks @{ User = $user; Password = $cred.GetNetworkCredential().Password; RunLevel = 'Highest' }
+        $done = $true
+        Ok "Tasks `"QA Ollama`" and `"QA Worker`" run as $user"
+        break
+    } catch {
+        Warn "Windows rejected that password ($($_.Exception.Message)). Try again, or choose S."
+    }
+}
+if (-not $done) { Fail 'Tasks not created. Run the script again when you have the password, or choose S.' }
+Ok 'Worker log: logs\worker.log'
 
 # ---------------------------------------------------------------- 7
 Step '7/8  Power: never sleep when plugged in'
