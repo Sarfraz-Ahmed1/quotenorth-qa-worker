@@ -14,6 +14,7 @@ Settings come from environment variables or a .env file next to this script (see
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -36,10 +37,23 @@ def main() -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
-    for noisy in ("urllib3", "faster_whisper", "httpx"):
+    for noisy in ("urllib3", "faster_whisper", "httpx", "httpx2"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
     settings = Settings.load(Path(args.env) if args.env else None)
+
+    # QA_LOG_FILE: also write the log to a file (needed when the worker runs as a background
+    # task with no console). Rotates at 10 MB, keeps 5 old files.
+    log_file = os.environ.get("QA_LOG_FILE", "").strip()
+    if log_file:
+        from logging.handlers import RotatingFileHandler
+        path = Path(log_file)
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parent / path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(path, maxBytes=10 * 1024 * 1024, backupCount=5, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+        logging.getLogger().addHandler(handler)
     worker = Worker(settings)
 
     if args.command == "run":

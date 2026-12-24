@@ -29,6 +29,36 @@ for every call, so you edit them in one place.
 | `qa_worker/fake.py` | Test backend with no AI, for checking the Laravel connection |
 | `deploy/qa-worker.ini` | Supervisor program |
 
+## Install on the office PC (Windows, NVIDIA RTX 3090)
+
+1. Install: Windows updates, the **NVIDIA driver** (`nvidia-smi` must list the GPU), **Git for Windows**,
+   **Python 3.12 (64-bit)** with "Add to PATH" ticked, and **Ollama** (choose "use locally", no account needed).
+2. Clone into `C:\qa-worker` (not Desktop or Documents, which OneDrive may sync):
+   ```
+   cd C:\
+   git clone https://github.com/Sarfraz-Ahmed1/quotenorth-qa-worker.git qa-worker
+   ```
+3. Open **PowerShell as administrator** and run the setup script:
+   ```
+   cd C:\qa-worker
+   powershell -ExecutionPolicy Bypass -File deploy\windows\setup-office-pc.ps1
+   ```
+   It asks for three things: the portal's worker address (`.../api/qa`), the worker token, and this Windows
+   user's password (so the tasks run without anyone logged in). It then:
+   - installs the packages,
+   - writes `.env` from `.env.office-gpu.example`,
+   - sets Ollama's speed settings,
+   - creates the **QA Ollama** and **QA Worker** start-up tasks,
+   - turns off sleep,
+   - downloads `qwen2.5:14b-instruct`,
+   - runs `worker.py check` and starts the worker.
+4. Restart the PC once. Then upload a test pair to Drive: it should be **Done** in Call QA within a few minutes.
+
+- **Log:** `C:\qa-worker\logs\worker.log`. Run `Get-Content logs\worker.log -Wait` to watch it live.
+- **Stop or start:** `Stop-ScheduledTask "QA Worker"` / `Start-ScheduledTask "QA Worker"`.
+- **Update:** `git pull`, then stop and start the task.
+- **In the portal's `.env`:** set `QA_JOB_TIMEOUT=20`, since GPU calls take 1–2 minutes, not 30.
+
 ## Install on the VPS (Phase 1, CPU) — AlmaLinux 9, as root
 
 ```bash
