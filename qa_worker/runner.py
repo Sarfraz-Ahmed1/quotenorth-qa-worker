@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from .api import ApiError, LaravelApi, ResultRejected
 from .config import Settings
 from .llm import LlmBadOutput, OllamaLlm, OpenAiCompatibleLlm
-from .transcribe import DeepgramTranscriber, WhisperTranscriber, merge
+from .transcribe import DeepgramTranscriber, WhisperTranscriber, build_transcript
 
 log = logging.getLogger("qa.worker")
 
@@ -82,7 +82,7 @@ class Worker:
         client = self.transcriber.transcribe(client_path)
         timings["transcribe_client_s"] = round(time.monotonic() - t, 1)
 
-        transcript = merge(agent, client, self.s.client_offset_seconds)
+        transcript = build_transcript(agent, client, self.s.transcript_mode, self.s.client_offset_seconds)
         if not transcript.strip():
             transcript = "[no speech detected in either recording]"
         audio_s = max([s.start for s in agent + client] or [0])

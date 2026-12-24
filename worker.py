@@ -20,7 +20,7 @@ from pathlib import Path
 from qa_worker.api import LaravelApi
 from qa_worker.config import Settings
 from qa_worker.runner import Worker
-from qa_worker.transcribe import merge
+from qa_worker.transcribe import build_transcript
 
 
 def main() -> int:
@@ -57,8 +57,8 @@ def main() -> int:
             parser.error(f"file not found: {f}")
 
     if args.command == "transcribe":
-        print(merge(worker.transcriber.transcribe(agent), worker.transcriber.transcribe(client),
-                    settings.client_offset_seconds))
+        print(build_transcript(worker.transcriber.transcribe(agent), worker.transcriber.transcribe(client),
+                               settings.transcript_mode, settings.client_offset_seconds))
         return 0
 
     payload = worker.analyze(agent, client, worker.api.config())

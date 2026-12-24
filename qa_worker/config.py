@@ -50,6 +50,7 @@ class Settings:
     timezone: str
     poll_seconds: int
     client_offset_seconds: float
+    transcript_mode: str      # sequential (warm transfer: two different calls) | channels (two mics, same call)
     work_dir: Path
     request_timeout: int
     # cloud backend
@@ -78,6 +79,7 @@ class Settings:
             timezone=e("QA_TIMEZONE", "America/New_York"),
             poll_seconds=int(e("QA_POLL_SECONDS", "60")),
             client_offset_seconds=float(e("QA_CLIENT_OFFSET_SECONDS", "0")),
+            transcript_mode=e("QA_TRANSCRIPT_MODE", "sequential").lower(),
             work_dir=Path(e("QA_WORK_DIR", str(Path(__file__).resolve().parent.parent / "tmp"))),
             request_timeout=int(e("QA_REQUEST_TIMEOUT", "60")),
             deepgram_api_key=e("DEEPGRAM_API_KEY", ""),
@@ -94,6 +96,8 @@ class Settings:
             raise SystemExit("QA_API_TOKEN is missing or too short (must equal QA_WORKER_TOKEN in Laravel .env)")
         if self.backend not in ("local", "cloud", "fake"):
             raise SystemExit("QA_BACKEND must be local, cloud or fake")
+        if self.transcript_mode not in ("sequential", "channels"):
+            raise SystemExit("QA_TRANSCRIPT_MODE must be sequential or channels")
         if self.device not in ("cpu", "cuda"):
             raise SystemExit("QA_DEVICE must be cpu or cuda")
         if self.backend == "cloud" and not (self.deepgram_api_key and self.llm_api_key):

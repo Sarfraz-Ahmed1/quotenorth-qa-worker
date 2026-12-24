@@ -1,15 +1,25 @@
-"""Speech-to-text for the agent and client files, and merging them into one labeled script.
+"""Speech-to-text for the two recordings of a call, and joining them into one script for the AI.
 
-Each file is transcribed separately (blueprint step 4), every line is tagged [AGENT] or [CLIENT]
-with its start time, and the lines are sorted by time into one conversation:
+Two recording layouts are supported (QA_TRANSCRIPT_MODE):
 
-    [AGENT 0003.2s] Hi, this is Sam calling about your auto insurance.
-    [CLIENT 0006.8s] Okay.
+  sequential (default) - warm transfers, as QuoteNorth's dialer records them:
+      *_agent  = call 1, the qualification call: our agent + the customer, mixed in one recording
+      *_client = call 2, the warm transfer: licensed agency + our agent's introduction + the customer
+      The two are different conversations, so they are written one after the other:
+
+        === CALL 1: QUALIFICATION CALL ... ===
+        [00003.2s] Hi, this is Sam calling about your auto insurance. Okay.
+        === CALL 2: WARM TRANSFER ... ===
+        [00001.0s] Thank you for calling ...
+
+  channels - the two files are the agent's and the customer's microphones of the SAME conversation;
+      lines are tagged [AGENT] / [CLIENT] and interleaved by time.
 
 Never pass portal values (names, DOB...) to the model as a prompt - that biases the transcript.
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +32,59 @@ log = logging.getLogger("qa.transcribe")
 class Segment:
     start: float
     text: str
+
+
+CALL1_HEADER = ("=== CALL 1: QUALIFICATION CALL - our agent and the customer in ONE mixed recording "
+                "(speakers are not labeled) ===")
+CALL2_HEADER = ("=== CALL 2: WARM TRANSFER - the licensed insurance agency answers, our agent introduces the "
+                "customer and then leaves, the licensed agent continues with the customer. ONE mixed recording "
+                "(speakers are not labeled); its start may overlap the end of call 1 ===")
+
+
+def collapse_repeats(text: str, keep: int = 2) -> str:
+    """Whisper sometimes gets stuck repeating a sentence ("No. No. No. No. ...", "Perfect. Perfect. ...")
+    on silence or hold music. Keep at most `keep` copies of a sentence repeated back to back."""
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    out, last, count = [], None, 0
+    for sentence in sentences:
+        key = re.sub(r"[^a-z0-9]", "", sentence.lower())
+        count = count + 1 if key and key == last else 1
+        last = key
+        if count <= keep:
+            out.append(sentence)
+        elif count == keep + 1:
+            out[-1] = out[-1] + " [repeated]"
+    return " ".join(out)
+
+
+def clean(segments: list[Segment]) -> list[Segment]:
+    """Collapse repeats inside each segment and drop segments that just repeat the previous one."""
+    result, previous = [], None
+    for s in segments:
+        text = collapse_repeats(s.text)
+        key = re.sub(r"[^a-z0-9]", "", text.lower())
+        if not key or key == previous:
+            continue
+        previous = key
+        result.append(Segment(s.start, text))
+    return result
+
+
+def merge_sequential(call1: list[Segment], call2: list[Segment]) -> str:
+    """Warm-transfer layout: call 1 in full, then call 2 in full (each with its own timeline)."""
+    parts = [CALL1_HEADER]
+    parts += [f"[{s.start:07.1f}s] {s.text.strip()}" for s in clean(call1)] or ["[no speech detected]"]
+    parts += ["", CALL2_HEADER]
+    parts += [f"[{s.start:07.1f}s] {s.text.strip()}" for s in clean(call2)] or ["[no speech detected - "
+                                                                                 "the transfer may not have happened]"]
+    return "\n".join(parts)
+
+
+def build_transcript(agent: list[Segment], client: list[Segment], mode: str = "sequential",
+                     client_offset: float = 0.0) -> str:
+    if mode == "channels":
+        return merge(clean(agent), clean(client), client_offset)
+    return merge_sequential(agent, client)
 
 
 def merge(agent: list[Segment], client: list[Segment], client_offset: float = 0.0) -> str:
