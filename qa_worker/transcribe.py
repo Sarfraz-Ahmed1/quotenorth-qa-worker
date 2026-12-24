@@ -96,6 +96,25 @@ def merge(agent: list[Segment], client: list[Segment], client_offset: float = 0.
     return "\n".join(f"[{who} {max(start, 0):07.1f}s] {text.strip()}" for start, _, who, text in lines)
 
 
+def _add_windows_cuda_dlls() -> None:
+    """On Windows, Whisper on an NVIDIA GPU needs NVIDIA's cuBLAS and cuDNN DLLs. They are installed
+    as pip packages (requirements-gpu.txt) into venv\\Lib\\site-packages\\nvidia\\*\\bin; add those folders
+    to the DLL search path so nothing has to be copied or added to PATH by hand."""
+    import os
+    import sys
+
+    if os.name != "nt":
+        return
+    for base in map(Path, sys.path):
+        nvidia = base / "nvidia"
+        if not nvidia.is_dir():
+            continue
+        for bin_dir in nvidia.glob("*/bin"):
+            os.add_dll_directory(str(bin_dir))
+            os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+            log.info("Using NVIDIA libraries from %s", bin_dir)
+
+
 class WhisperTranscriber:
     """Local faster-whisper. Model loads once, on first use."""
 
@@ -112,6 +131,8 @@ class WhisperTranscriber:
 
     def _load(self):
         if self._model is None:
+            if self.device == "cuda":
+                _add_windows_cuda_dlls()
             from faster_whisper import WhisperModel  # imported here so tests don't need it
 
             log.info("Loading Whisper %s on %s ...", self.model_name, self.device)

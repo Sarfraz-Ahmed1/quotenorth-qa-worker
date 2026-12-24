@@ -1,0 +1,5 @@
+# Extra packages for running Whisper on an NVIDIA GPU (QA_DEVICE=cuda).
+# Install AFTER requirements.txt:   pip install -r requirements-gpu.txt
+# On Windows the worker finds these DLLs automatically; nothing to add to PATH.
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9,<10
